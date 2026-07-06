@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>XenoFrame - AI Smart Extractor Pro</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- JSZip for batch download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         :root {
             --primary: #007bff;
@@ -1212,6 +1214,171 @@
                 flex-direction: column;
             }
         }
+
+        /* Video Player & Split Layout */
+        .workspace-container {
+            display: none; /* Shown dynamically */
+            grid-template-columns: 1.2fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+            animation: fadeIn 0.6s ease;
+        }
+        
+        .player-panel {
+            background: rgba(26, 26, 46, 0.6);
+            border-radius: var(--radius);
+            padding: 25px;
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+        
+        .video-wrapper video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        .player-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        
+        #videoTimeDisplay {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--accent);
+            background: rgba(0, 242, 255, 0.1);
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            min-width: 110px;
+            text-align: center;
+        }
+
+        @media (max-width: 992px) {
+            .workspace-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* HD Enhancer Modal & Split Slider Styles */
+        .split-slider-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 350px;
+            max-height: 70vh;
+            overflow: hidden;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+        }
+        
+        .split-image {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
+        }
+        
+        .split-image.enhanced {
+            z-index: 2;
+        }
+        
+        .split-slider-handle {
+            position: absolute;
+            top: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--accent);
+            cursor: ew-resize;
+            z-index: 10;
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+        
+        .split-slider-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--dark);
+            border: 2px solid var(--accent);
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 15px rgba(0, 242, 255, 0.6);
+            pointer-events: none;
+            transition: background-color 0.2s;
+        }
+        
+        .split-slider-handle:hover .split-slider-button {
+            background: rgba(0, 242, 255, 0.15);
+        }
+
+        /* Label overlay on slider images */
+        .slider-image-label {
+            position: absolute;
+            top: 15px;
+            padding: 6px 12px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            z-index: 5;
+            letter-spacing: 0.5px;
+            pointer-events: none;
+        }
+        
+        .slider-image-label.left {
+            left: 15px;
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        
+        .slider-image-label.right {
+            right: 15px;
+            color: var(--accent);
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            text-shadow: 0 0 5px var(--accent-glow);
+        }
+
+        /* Scale button group */
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 8px;
+        }
+        
+        .btn-group .btn {
+            flex: 1;
+            padding: 8px 12px;
+            font-size: 0.9rem;
+        }
     </style>
 </head>
 <body>
@@ -1258,57 +1425,76 @@
         <div class="progress-bar" id="progressBar"></div>
     </div>
 
-    <!-- Controls Panel -->
-    <div class="controls-panel" id="controlsPanel">
-        <div class="controls-header">
-            <div class="section-title"><i class="fas fa-sliders-h"></i> Kontrol Pemrosesan</div>
-            <button class="btn btn-outline btn-icon" id="toggleAdvancedBtn" title="Tampilkan/sembunyikan pengaturan lanjutan">
-                <i class="fas fa-cog"></i>
-            </button>
+    <!-- Workspace Section (Hidden by default, shown when video uploaded) -->
+    <div class="workspace-container" id="workspaceContainer">
+        <!-- Left: Video Player Panel -->
+        <div class="player-panel">
+            <div class="section-title"><i class="fas fa-play-circle"></i> Pemutar Video</div>
+            <div class="video-wrapper">
+                <video id="mainVideo"></video>
+            </div>
+            <!-- Custom controls below video -->
+            <div class="player-controls">
+                <button id="playPauseBtn" class="btn btn-outline" title="Putar / Jeda"><i class="fas fa-play"></i></button>
+                <button id="stepBackBtn" class="btn btn-outline" title="Mundur 1 Frame"><i class="fas fa-chevron-left"></i></button>
+                <span id="videoTimeDisplay">00:00.0</span>
+                <button id="stepForwardBtn" class="btn btn-outline" title="Maju 1 Frame"><i class="fas fa-chevron-right"></i></button>
+                <button id="captureCurrentBtn" class="btn btn-success" style="margin-left: auto;"><i class="fas fa-camera"></i> Tangkap Momen</button>
+            </div>
         </div>
-        
-        <div class="controls" id="controls">
-            <button id="processBtn" class="btn btn-primary"><i class="fas fa-bolt"></i> Mulai Ekstraksi Frame</button>
-            <button id="pauseBtn" class="btn btn-warning"><i class="fas fa-pause"></i> Jeda</button>
-            <button id="showAllBtn" class="btn btn-outline active"><i class="fas fa-th"></i> Semua Frame</button>
-            <button id="filterBestBtn" class="btn btn-outline"><i class="fas fa-crown"></i> Saran AI (Top 10%)</button>
-            <button id="filterHighQualityBtn" class="btn btn-outline"><i class="fas fa-star"></i> Kualitas Tinggi</button>
-            <button id="downloadBestBtn" class="btn btn-success"><i class="fas fa-download"></i> Simpan Saran Terbaik</button>
-        </div>
-        
-        <!-- Advanced Controls -->
-        <div class="advanced-controls" id="advancedControls">
-            <div class="advanced-title"><i class="fas fa-magic"></i> Pengaturan Lanjutan</div>
-            
-            <div class="slider-container">
-                <div class="slider-label">
-                    <span>Interval Pengambilan Frame:</span>
-                    <span class="slider-value" id="intervalValue">0.5 detik</span>
-                </div>
-                <input type="range" min="0.1" max="5" step="0.1" value="0.5" class="slider" id="intervalSlider">
+
+        <!-- Right: Controls Panel -->
+        <div class="controls-panel" id="controlsPanel" style="display: block; margin-bottom: 0;">
+            <div class="controls-header">
+                <div class="section-title"><i class="fas fa-sliders-h"></i> Kontrol Pemrosesan</div>
+                <button class="btn btn-outline btn-icon" id="toggleAdvancedBtn" title="Tampilkan/sembunyikan pengaturan lanjutan">
+                    <i class="fas fa-cog"></i>
+                </button>
             </div>
             
-            <div class="slider-container">
-                <div class="slider-label">
-                    <span>Threshold Kualitas:</span>
-                    <span class="slider-value" id="qualityValue">70</span>
-                </div>
-                <input type="range" min="10" max="100" step="1" value="70" class="slider" id="qualitySlider">
+            <div class="controls" id="controls">
+                <button id="processBtn" class="btn btn-primary"><i class="fas fa-bolt"></i> Mulai Ekstraksi Frame</button>
+                <button id="pauseBtn" class="btn btn-warning"><i class="fas fa-pause"></i> Jeda</button>
+                <button id="showAllBtn" class="btn btn-outline active"><i class="fas fa-th"></i> Semua Frame</button>
+                <button id="filterBestBtn" class="btn btn-outline"><i class="fas fa-crown"></i> Saran AI (Top 10%)</button>
+                <button id="filterHighQualityBtn" class="btn btn-outline"><i class="fas fa-star"></i> Kualitas Tinggi</button>
+                <button id="downloadBestBtn" class="btn btn-success"><i class="fas fa-download"></i> Simpan Saran Terbaik</button>
             </div>
             
-            <div class="checkbox-group">
-                <label class="checkbox-label">
-                    <input type="checkbox" id="enhanceImages" checked>
-                    <span>Tingkatkan kualitas gambar</span>
-                </label>
-                <label class="checkbox-label">
-                    <input type="checkbox" id="removeDuplicates" checked>
-                    <span>Hapus frame duplikat</span>
-                </label>
-                <label class="checkbox-label">
-                    <input type="checkbox" id="autoDownloadBest">
-                    <span>Unduh otomatis frame terbaik</span>
-                </label>
+            <!-- Advanced Controls -->
+            <div class="advanced-controls" id="advancedControls">
+                <div class="advanced-title"><i class="fas fa-magic"></i> Pengaturan Lanjutan</div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Interval Pengambilan Frame:</span>
+                        <span class="slider-value" id="intervalValue">0.5 detik</span>
+                    </div>
+                    <input type="range" min="0.1" max="5" step="0.1" value="0.5" class="slider" id="intervalSlider">
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Threshold Kualitas:</span>
+                        <span class="slider-value" id="qualityValue">70</span>
+                    </div>
+                    <input type="range" min="10" max="100" step="1" value="70" class="slider" id="qualitySlider">
+                </div>
+                
+                <div class="checkbox-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="enhanceImages" checked>
+                        <span>Tingkatkan kualitas gambar</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="removeDuplicates" checked>
+                        <span>Hapus frame duplikat</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="autoDownloadBest">
+                        <span>Unduh otomatis frame terbaik</span>
+                    </label>
+                </div>
             </div>
         </div>
     </div>
@@ -1373,38 +1559,97 @@
             <button class="viewer-close" id="viewerCloseBtn">&times;</button>
         </div>
         <div class="viewer-content">
-            <div class="viewer-nav">
+            <div class="viewer-nav" id="viewerNav">
                 <button class="viewer-nav-btn" id="prevImageBtn" disabled><i class="fas fa-chevron-left"></i></button>
                 <button class="viewer-nav-btn" id="nextImageBtn" disabled><i class="fas fa-chevron-right"></i></button>
             </div>
             <div class="viewer-image-container">
                 <img class="viewer-image" id="viewerImage" src="" alt="Full size frame">
+                <!-- Split Screen HD Slider -->
+                <div class="split-slider-container" id="hdSplitSliderContainer" style="display: none;">
+                    <div class="slider-image-label left">ASLI</div>
+                    <div class="slider-image-label right">HD ENHANCED</div>
+                    <img class="split-image original" id="hdOriginalImage" src="" alt="Original">
+                    <img class="split-image enhanced" id="hdEnhancedImage" src="" alt="Enhanced" style="clip-path: inset(0 0 0 50%);">
+                    <div class="split-slider-handle" id="hdSliderHandle" style="left: 50%;">
+                        <div class="split-slider-button">
+                            <i class="fas fa-arrows-alt-h"></i>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="viewer-sidebar">
-                <div class="viewer-info-item">
-                    <div class="viewer-info-label"><i class="fas fa-clock"></i> Waktu dalam Video</div>
-                    <div class="viewer-info-value" id="viewerTime">0.0s</div>
+                <!-- Standard Sidebar content -->
+                <div id="standardSidebar" style="display: flex; flex-direction: column; gap: 15px; height: 100%;">
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-clock"></i> Waktu dalam Video</div>
+                        <div class="viewer-info-value" id="viewerTime">0.0s</div>
+                    </div>
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-chart-line"></i> Skor Kualitas AI</div>
+                        <div class="viewer-info-value" id="viewerScore">0</div>
+                    </div>
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-ruler-combined"></i> Dimensi</div>
+                        <div class="viewer-info-value" id="viewerDimensions">0x0</div>
+                    </div>
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-hashtag"></i> Nomor Frame</div>
+                        <div class="viewer-info-value" id="viewerFrameNumber">0</div>
+                    </div>
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-tags"></i> Status</div>
+                        <div class="viewer-info-value" id="viewerStatus">-</div>
+                    </div>
+                    <div class="viewer-actions" style="margin-top: auto; display: flex; flex-direction: column; gap: 10px;">
+                        <button class="btn btn-primary" id="viewerDownloadBtn"><i class="fas fa-download"></i> Unduh Frame Ini</button>
+                        <button class="btn btn-warning" id="viewerEnhanceBtn"><i class="fas fa-magic"></i> Tingkatkan ke HD</button>
+                        <button class="btn btn-outline" id="viewerSetBestBtn"><i class="fas fa-crown"></i> Tandai sebagai Terbaik</button>
+                        <button class="btn btn-outline" id="viewerShareBtn"><i class="fas fa-share-alt"></i> Bagikan</button>
+                    </div>
                 </div>
-                <div class="viewer-info-item">
-                    <div class="viewer-info-label"><i class="fas fa-chart-line"></i> Skor Kualitas AI</div>
-                    <div class="viewer-info-value" id="viewerScore">0</div>
-                </div>
-                <div class="viewer-info-item">
-                    <div class="viewer-info-label"><i class="fas fa-ruler-combined"></i> Dimensi</div>
-                    <div class="viewer-info-value" id="viewerDimensions">0x0</div>
-                </div>
-                <div class="viewer-info-item">
-                    <div class="viewer-info-label"><i class="fas fa-hashtag"></i> Nomor Frame</div>
-                    <div class="viewer-info-value" id="viewerFrameNumber">0</div>
-                </div>
-                <div class="viewer-info-item">
-                    <div class="viewer-info-label"><i class="fas fa-tags"></i> Status</div>
-                    <div class="viewer-info-value" id="viewerStatus">-</div>
-                </div>
-                <div class="viewer-actions">
-                    <button class="btn btn-primary" id="viewerDownloadBtn"><i class="fas fa-download"></i> Unduh Frame Ini</button>
-                    <button class="btn btn-outline" id="viewerSetBestBtn"><i class="fas fa-crown"></i> Tandai sebagai Terbaik</button>
-                    <button class="btn btn-outline" id="viewerShareBtn"><i class="fas fa-share-alt"></i> Bagikan</button>
+                
+                <!-- HD Enhancer Settings Panel -->
+                <div id="enhancerSidebar" style="display: none; flex-direction: column; gap: 15px; height: 100%;">
+                    <div class="viewer-info-item">
+                        <div class="viewer-info-label"><i class="fas fa-expand-arrows-alt"></i> Resolusi Target</div>
+                        <div class="btn-group">
+                            <button class="btn btn-outline btn-scale active" data-scale="2">2x HD</button>
+                            <button class="btn btn-outline btn-scale" data-scale="3">3x UHD</button>
+                        </div>
+                    </div>
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Ketajaman:</span>
+                            <span class="slider-value" id="hdSharpenValue">50%</span>
+                        </div>
+                        <input type="range" min="0" max="100" value="50" class="slider" id="hdSharpenSlider">
+                    </div>
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Brightness:</span>
+                            <span class="slider-value" id="hdBrightnessValue">0%</span>
+                        </div>
+                        <input type="range" min="-50" max="50" value="0" class="slider" id="hdBrightnessSlider">
+                    </div>
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Kontras:</span>
+                            <span class="slider-value" id="hdContrastValue">10%</span>
+                        </div>
+                        <input type="range" min="-50" max="50" value="10" class="slider" id="hdContrastSlider">
+                    </div>
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Saturasi:</span>
+                            <span class="slider-value" id="hdSaturationValue">15%</span>
+                        </div>
+                        <input type="range" min="-50" max="50" value="15" class="slider" id="hdSaturationSlider">
+                    </div>
+                    <div class="viewer-actions" style="margin-top: auto; display: flex; flex-direction: column; gap: 10px;">
+                        <button class="btn btn-success" id="hdDownloadBtn"><i class="fas fa-download"></i> Unduh Gambar HD</button>
+                        <button class="btn btn-outline" id="hdCloseBtn"><i class="fas fa-arrow-left"></i> Kembali</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1449,6 +1694,15 @@
     const canvas = document.getElementById('hiddenCanvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     
+    // Workspace & Video Player elements
+    const workspaceContainer = document.getElementById('workspaceContainer');
+    const mainVideo = document.getElementById('mainVideo');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const stepBackBtn = document.getElementById('stepBackBtn');
+    const stepForwardBtn = document.getElementById('stepForwardBtn');
+    const captureCurrentBtn = document.getElementById('captureCurrentBtn');
+    const videoTimeDisplay = document.getElementById('videoTimeDisplay');
+    
     // Viewer elements
     const viewerModal = document.getElementById('viewerModal');
     const viewerImage = document.getElementById('viewerImage');
@@ -1464,6 +1718,28 @@
     const viewerShareBtn = document.getElementById('viewerShareBtn');
     const prevImageBtn = document.getElementById('prevImageBtn');
     const nextImageBtn = document.getElementById('nextImageBtn');
+    
+    // HD Enhancer elements
+    const viewerEnhanceBtn = document.getElementById('viewerEnhanceBtn');
+    const standardSidebar = document.getElementById('standardSidebar');
+    const enhancerSidebar = document.getElementById('enhancerSidebar');
+    const hdSplitSliderContainer = document.getElementById('hdSplitSliderContainer');
+    const hdOriginalImage = document.getElementById('hdOriginalImage');
+    const hdEnhancedImage = document.getElementById('hdEnhancedImage');
+    const hdSliderHandle = document.getElementById('hdSliderHandle');
+    
+    const hdSharpenSlider = document.getElementById('hdSharpenSlider');
+    const hdSharpenValue = document.getElementById('hdSharpenValue');
+    const hdBrightnessSlider = document.getElementById('hdBrightnessSlider');
+    const hdBrightnessValue = document.getElementById('hdBrightnessValue');
+    const hdContrastSlider = document.getElementById('hdContrastSlider');
+    const hdContrastValue = document.getElementById('hdContrastValue');
+    const hdSaturationSlider = document.getElementById('hdSaturationSlider');
+    const hdSaturationValue = document.getElementById('hdSaturationValue');
+    
+    const hdDownloadBtn = document.getElementById('hdDownloadBtn');
+    const hdCloseBtn = document.getElementById('hdCloseBtn');
+    const scaleButtons = document.querySelectorAll('.btn-scale');
     
     // Advanced controls
     const controlsPanel = document.getElementById('controlsPanel');
@@ -1499,6 +1775,13 @@
     let currentViewerIndex = -1;
     let processingInterval = 0.5; // seconds
     let qualityThreshold = 70;
+    
+    // HD Enhancer State
+    let isEnhancerMode = false;
+    let hdScale = 2;
+    let isDraggingSlider = false;
+    let originalHDCanvas = null; // Store high-res original canvas
+    let currentVideoObject = null; // Background video element for HD extraction
     
     // Initialize
     document.addEventListener('DOMContentLoaded', function() {
@@ -1551,12 +1834,72 @@
         prevImageBtn.addEventListener('click', showPrevImage);
         nextImageBtn.addEventListener('click', showNextImage);
         
-        // Close viewer with Escape key
+        // Keyboard Shortcuts
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
-                closeViewer();
+                if (isEnhancerMode) {
+                    exitHDMode();
+                } else {
+                    closeViewer();
+                }
+            }
+            
+            // Shortcuts only if video is loaded and we are not focusing an input
+            if (videoFileUrl && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+                if (e.key === ' ' && !viewerModal.style.display) {
+                    e.preventDefault(); // Prevent page scroll
+                    toggleVideoPlay();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    stepVideoFrame(-1);
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    stepVideoFrame(1);
+                } else if (e.key === 's' || e.key === 'S') {
+                    e.preventDefault();
+                    captureCurrentVideoFrame();
+                }
             }
         });
+        
+        // Video Player events
+        playPauseBtn.addEventListener('click', toggleVideoPlay);
+        stepBackBtn.addEventListener('click', () => stepVideoFrame(-1));
+        stepForwardBtn.addEventListener('click', () => stepVideoFrame(1));
+        captureCurrentBtn.addEventListener('click', captureCurrentVideoFrame);
+        mainVideo.addEventListener('timeupdate', updateVideoTimeDisplay);
+        
+        // HD Enhancer events
+        viewerEnhanceBtn.addEventListener('click', enterHDMode);
+        hdCloseBtn.addEventListener('click', exitHDMode);
+        hdSharpenSlider.addEventListener('input', updateHDEnhancementValues);
+        hdBrightnessSlider.addEventListener('input', updateHDEnhancementValues);
+        hdContrastSlider.addEventListener('input', updateHDEnhancementValues);
+        hdSaturationSlider.addEventListener('input', updateHDEnhancementValues);
+        
+        hdSharpenSlider.addEventListener('change', updateHDEnhancement);
+        hdBrightnessSlider.addEventListener('change', updateHDEnhancement);
+        hdContrastSlider.addEventListener('change', updateHDEnhancement);
+        hdSaturationSlider.addEventListener('change', updateHDEnhancement);
+        hdDownloadBtn.addEventListener('click', downloadHDEnhancedImage);
+        
+        scaleButtons.forEach(btn => {
+            btn.addEventListener('click', function() {
+                scaleButtons.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                hdScale = parseInt(this.getAttribute('data-scale'));
+                updateHDEnhancement();
+            });
+        });
+        
+        // Split slider drag events
+        hdSliderHandle.addEventListener('mousedown', startSliderDrag);
+        document.addEventListener('mousemove', dragSlider);
+        document.addEventListener('mouseup', stopSliderDrag);
+        
+        hdSliderHandle.addEventListener('touchstart', startSliderDrag, { passive: true });
+        document.addEventListener('touchmove', dragSlider, { passive: false });
+        document.addEventListener('touchend', stopSliderDrag);
         
         // Prevent default drag behaviors for the whole page
         document.addEventListener('dragover', function(e) {
@@ -1650,9 +1993,14 @@
         fileType.textContent = file.type.split('/')[1].toUpperCase();
         fileInfo.classList.add('show');
         
-        // Show controls
-        controlsPanel.classList.add('show');
+        // Show workspace container & controls
+        workspaceContainer.style.display = 'grid';
         document.getElementById('controls').classList.add('show');
+        
+        // Load into main video player
+        mainVideo.src = videoFileUrl;
+        mainVideo.load();
+        mainVideo.currentTime = 0;
         
         // Reset UI
         gallery.innerHTML = '';
@@ -2217,26 +2565,38 @@
         showToast(`Semua frame (${allFrames.length}) dipilih`, 'info');
     }
     
-    // Download selected frames
+    // Download selected frames in a single ZIP file
     function downloadSelectedFrames() {
         if (selectedFrames.size === 0) {
             showToast('Tidak ada frame yang dipilih', 'warning');
             return;
         }
         
-        // Download each selected frame
-        let count = 0;
+        const zip = new JSZip();
+        const folder = zip.folder("XenoFrame_Export");
+        
+        showToast(`Sedang mengompres ${selectedFrames.size} frame...`, 'info');
+        
         selectedFrames.forEach(index => {
             const frame = allFrames.find(f => f.index === index);
             if (frame) {
-                setTimeout(() => {
-                    downloadImage(frame.url, `XenoFrame_Selected_${frame.time}s.jpg`);
-                }, count * 100);
-                count++;
+                // Extract base64 content from the data URL
+                const base64Data = frame.url.split(',')[1];
+                const filename = `XenoFrame_Frame_${frame.index}_${frame.time}s.jpg`;
+                folder.file(filename, base64Data, {base64: true});
             }
         });
         
-        showToast(`Mengunduh ${selectedFrames.size} frame terpilih...`, 'success');
+        zip.generateAsync({type:"blob"}).then(function(content) {
+            const zipFilename = `XenoFrame_Selected_${Date.now()}.zip`;
+            const url = URL.createObjectURL(content);
+            downloadImage(url, zipFilename);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            showToast(`Selesai! ${selectedFrames.size} frame diunduh dalam ZIP`, 'success');
+        }).catch(err => {
+            console.error("ZIP Generation Error:", err);
+            showToast("Gagal membuat file ZIP", "error");
+        });
     }
     
     // Clear selection
@@ -2461,6 +2821,331 @@
     // Utility function to sleep
     function sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // ==========================================
+    // NEW: Video Player Controls
+    // ==========================================
+    function toggleVideoPlay() {
+        if (!videoFileUrl) return;
+        if (mainVideo.paused) {
+            mainVideo.play();
+            playPauseBtn.innerHTML = '<i class="fas fa-pause"></i>';
+            showToast('Video diputar', 'info');
+        } else {
+            mainVideo.pause();
+            playPauseBtn.innerHTML = '<i class="fas fa-play"></i>';
+            showToast('Video dijeda', 'info');
+        }
+    }
+    
+    function stepVideoFrame(direction) {
+        if (!videoFileUrl) return;
+        mainVideo.pause();
+        playPauseBtn.innerHTML = '<i class="fas fa-play"></i>';
+        const frameTime = 1 / 30; // Approx 30fps
+        mainVideo.currentTime = Math.max(0, Math.min(mainVideo.duration, mainVideo.currentTime + direction * frameTime));
+    }
+    
+    function updateVideoTimeDisplay() {
+        const time = mainVideo.currentTime;
+        const mins = Math.floor(time / 60);
+        const secs = Math.floor(time % 60);
+        const ms = Math.floor((time % 1) * 10); // tenths of seconds
+        
+        videoTimeDisplay.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${ms}`;
+    }
+    
+    function captureCurrentVideoFrame() {
+        if (!videoFileUrl) return;
+        
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = mainVideo.videoWidth || 1920;
+        tempCanvas.height = mainVideo.videoHeight || 1080;
+        const tempCtx = tempCanvas.getContext('2d');
+        
+        tempCtx.drawImage(mainVideo, 0, 0, tempCanvas.width, tempCanvas.height);
+        
+        // Enhance image quality if option is checked
+        if (enhanceImages.checked) {
+            const tempImgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+            const data = tempImgData.data;
+            const contrast = 1.1;
+            const brightness = 5;
+            for (let i = 0; i < data.length; i += 4) {
+                data[i] = Math.max(0, Math.min(255, ((data[i] - 128) * contrast) + 128 + brightness));
+                data[i+1] = Math.max(0, Math.min(255, ((data[i+1] - 128) * contrast) + 128 + brightness));
+                data[i+2] = Math.max(0, Math.min(255, ((data[i+2] - 128) * contrast) + 128 + brightness));
+            }
+            tempCtx.putImageData(tempImgData, 0, 0);
+        }
+        
+        const score = calculateFrameScore(tempCanvas);
+        const imgUrl = tempCanvas.toDataURL('image/jpeg', 0.95);
+        const time = mainVideo.currentTime.toFixed(1);
+        const newIndex = allFrames.length;
+        
+        const frameData = {
+            url: imgUrl,
+            score: score,
+            isBest: false,
+            time: parseFloat(time),
+            index: newIndex,
+            width: tempCanvas.width,
+            height: tempCanvas.height,
+            selected: false
+        };
+        
+        allFrames.push(frameData);
+        
+        // Show gallery header if this is the first frame
+        if (allFrames.length === 1) {
+            galleryHeader.classList.add('show');
+            emptyState.style.display = 'none';
+        }
+        
+        renderFrame(frameData);
+        updateStats();
+        
+        showToast(`Frame berhasil ditangkap pada ${time}s (Skor: ${Math.round(score)})`, 'success');
+    }
+
+    // ==========================================
+    // NEW: HD Enhancer Logic
+    // ==========================================
+    async function enterHDMode() {
+        if (currentViewerIndex === -1) return;
+        const frame = allFrames.find(f => f.index === currentViewerIndex);
+        if (!frame) return;
+        
+        showToast('Memuat video resolusi asli...', 'info');
+        isEnhancerMode = true;
+        
+        // UI Transition
+        standardSidebar.style.display = 'none';
+        enhancerSidebar.style.display = 'flex';
+        viewerImage.style.display = 'none';
+        hdSplitSliderContainer.style.display = 'flex';
+        viewerNav.style.display = 'none';
+        
+        // Reset slider split handle
+        hdSliderHandle.style.left = '50%';
+        hdEnhancedImage.style.clipPath = 'inset(0 0 0 50%)';
+        
+        // Temp source
+        hdOriginalImage.src = frame.url;
+        hdEnhancedImage.src = frame.url;
+        
+        // Extract native resolution frame from video
+        try {
+            if (!currentVideoObject) {
+                currentVideoObject = document.createElement('video');
+                currentVideoObject.src = videoFileUrl;
+                currentVideoObject.muted = true;
+                currentVideoObject.playsInline = true;
+                await new Promise((resolve, reject) => {
+                    currentVideoObject.onloadedmetadata = resolve;
+                    currentVideoObject.onerror = reject;
+                });
+            }
+            
+            currentVideoObject.currentTime = parseFloat(frame.time);
+            await new Promise(resolve => {
+                currentVideoObject.onseeked = resolve;
+            });
+            
+            originalHDCanvas = document.createElement('canvas');
+            originalHDCanvas.width = currentVideoObject.videoWidth || 1920;
+            originalHDCanvas.height = currentVideoObject.videoHeight || 1080;
+            const tempCtx = originalHDCanvas.getContext('2d');
+            tempCtx.drawImage(currentVideoObject, 0, 0, originalHDCanvas.width, originalHDCanvas.height);
+            
+            const highResUrl = originalHDCanvas.toDataURL('image/jpeg', 0.95);
+            hdOriginalImage.src = highResUrl;
+            
+            updateHDEnhancement();
+        } catch (error) {
+            console.error("HD loading failed, using fallback:", error);
+            showToast("Gagal memuat video asli, menggunakan resolusi cache", "warning");
+            
+            const img = new Image();
+            img.src = frame.url;
+            await new Promise(resolve => img.onload = resolve);
+            
+            originalHDCanvas = document.createElement('canvas');
+            originalHDCanvas.width = img.naturalWidth;
+            originalHDCanvas.height = img.naturalHeight;
+            const tempCtx = originalHDCanvas.getContext('2d');
+            tempCtx.drawImage(img, 0, 0);
+            
+            updateHDEnhancement();
+        }
+    }
+    
+    function exitHDMode() {
+        isEnhancerMode = false;
+        standardSidebar.style.display = 'flex';
+        enhancerSidebar.style.display = 'none';
+        viewerImage.style.display = 'block';
+        hdSplitSliderContainer.style.display = 'none';
+        viewerNav.style.display = 'flex';
+    }
+    
+    function updateHDEnhancementValues() {
+        hdSharpenValue.textContent = `${hdSharpenSlider.value}%`;
+        hdBrightnessValue.textContent = `${hdBrightnessSlider.value > 0 ? '+' : ''}${hdBrightnessSlider.value}%`;
+        hdContrastValue.textContent = `${hdContrastSlider.value > 0 ? '+' : ''}${hdContrastSlider.value}%`;
+        hdSaturationValue.textContent = `${hdSaturationSlider.value > 0 ? '+' : ''}${hdSaturationSlider.value}%`;
+    }
+    
+    function updateHDEnhancement() {
+        if (!originalHDCanvas) return;
+        
+        showToast('Memproses peningkatan kualitas HD...', 'info');
+        
+        const scale = hdScale;
+        const sharpen = parseFloat(hdSharpenSlider.value) / 100;
+        const brightness = parseFloat(hdBrightnessSlider.value);
+        const contrastVal = parseFloat(hdContrastSlider.value);
+        const saturationVal = parseFloat(hdSaturationSlider.value);
+        
+        const outputCanvas = document.createElement('canvas');
+        outputCanvas.width = originalHDCanvas.width * scale;
+        outputCanvas.height = originalHDCanvas.height * scale;
+        const outCtx = outputCanvas.getContext('2d', { willReadFrequently: true });
+        
+        // 1. Image Upscaling with smooth interpolation
+        outCtx.imageSmoothingEnabled = true;
+        outCtx.imageSmoothingQuality = 'high';
+        outCtx.drawImage(originalHDCanvas, 0, 0, outputCanvas.width, outputCanvas.height);
+        
+        const imgData = outCtx.getImageData(0, 0, outputCanvas.width, outputCanvas.height);
+        
+        // 2. Adjust contrast, brightness and color saturation
+        const contrastFactor = (259 * (contrastVal + 255)) / (255 * (259 - contrastVal));
+        adjustPixels(imgData.data, brightness, contrastFactor, saturationVal);
+        
+        outCtx.putImageData(imgData, 0, 0);
+        
+        // 3. Sharpen kernel convolution pass
+        if (sharpen > 0) {
+            sharpenImage(outCtx, outputCanvas, sharpen);
+        }
+        
+        hdEnhancedImage.src = outputCanvas.toDataURL('image/jpeg', 0.95);
+        showToast('HD Enhancer selesai memproses!', 'success');
+    }
+    
+    function adjustPixels(data, brightness, contrastFactor, saturationVal) {
+        const bOffset = brightness * 2.55;
+        const sFactor = (saturationVal + 100) / 100;
+        
+        for (let i = 0; i < data.length; i += 4) {
+            let r = data[i];
+            let g = data[i+1];
+            let b = data[i+2];
+            
+            // Brightness & Contrast
+            r = contrastFactor * (r - 128) + 128 + bOffset;
+            g = contrastFactor * (g - 128) + 128 + bOffset;
+            b = contrastFactor * (b - 128) + 128 + bOffset;
+            
+            // Saturation color weights
+            const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = gray + (r - gray) * sFactor;
+            g = gray + (g - gray) * sFactor;
+            b = gray + (b - gray) * sFactor;
+            
+            data[i] = Math.max(0, Math.min(255, r));
+            data[i+1] = Math.max(0, Math.min(255, g));
+            data[i+2] = Math.max(0, Math.min(255, b));
+        }
+    }
+    
+    function sharpenImage(ctx, canvas, amount) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        
+        const bufferCanvas = document.createElement('canvas');
+        bufferCanvas.width = w;
+        bufferCanvas.height = h;
+        const bufferCtx = bufferCanvas.getContext('2d');
+        bufferCtx.putImageData(imgData, 0, 0);
+        const bufferData = bufferCtx.getImageData(0, 0, w, h).data;
+        
+        const kernel = [
+             0, -1,  0,
+            -1,  5, -1,
+             0, -1,  0
+        ];
+        
+        for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+                let rSum = 0, gSum = 0, bSum = 0;
+                
+                for (let ky = -1; ky <= 1; ky++) {
+                    for (let kx = -1; kx <= 1; kx++) {
+                        const pixelIdx = ((y + ky) * w + (x + kx)) * 4;
+                        const weight = kernel[(ky + 1) * 3 + (kx + 1)];
+                        
+                        rSum += bufferData[pixelIdx] * weight;
+                        gSum += bufferData[pixelIdx + 1] * weight;
+                        bSum += bufferData[pixelIdx + 2] * weight;
+                    }
+                }
+                
+                const idx = (y * w + x) * 4;
+                data[idx] = Math.max(0, Math.min(255, bufferData[idx] * (1 - amount) + rSum * amount));
+                data[idx + 1] = Math.max(0, Math.min(255, bufferData[idx + 1] * (1 - amount) + gSum * amount));
+                data[idx + 2] = Math.max(0, Math.min(255, bufferData[idx + 2] * (1 - amount) + bSum * amount));
+            }
+        }
+        
+        ctx.putImageData(imgData, 0, 0);
+    }
+    
+    function downloadHDEnhancedImage() {
+        if (!hdEnhancedImage.src) return;
+        const frame = allFrames.find(f => f.index === currentViewerIndex);
+        const originalTime = frame ? frame.time : '0';
+        downloadImage(hdEnhancedImage.src, `XenoFrame_HD_${originalTime}s.jpg`);
+        showToast('Gambar HD berhasil diunduh', 'success');
+    }
+    
+    // Split Slider Dragging functions
+    function startSliderDrag(e) {
+        isDraggingSlider = true;
+        dragSlider(e);
+    }
+    
+    function dragSlider(e) {
+        if (!isDraggingSlider) return;
+        
+        const rect = hdSplitSliderContainer.getBoundingClientRect();
+        let clientX = 0;
+        
+        if (e.touches && e.touches.length > 0) {
+            clientX = e.touches[0].clientX;
+        } else {
+            clientX = e.clientX;
+        }
+        
+        const x = clientX - rect.left;
+        let percentage = (x / rect.width) * 100;
+        percentage = Math.max(0, Math.min(100, percentage));
+        
+        hdSliderHandle.style.left = `${percentage}%`;
+        hdEnhancedImage.style.clipPath = `inset(0 0 0 ${percentage}%)`;
+        
+        if (e.touches) {
+            e.preventDefault();
+        }
+    }
+    
+    function stopSliderDrag() {
+        isDraggingSlider = false;
     }
 </script>
 
